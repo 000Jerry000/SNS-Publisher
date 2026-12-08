@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { chromium, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import type { Platform } from "@/shared/types";
 import { BrowserOperationError, NotScriptableError, ProfileInUseError } from "./errors";
 import { ProcessLock } from "./process-lock";
@@ -89,17 +89,48 @@ export class BrowserManager {
     if (!this.options.scriptable.includes(platform)) {
       return Promise.reject(new NotScriptableError(platform));
     }
-    return this.withContext(platform, async (context) => {
-      const page = await context.newPage();
-      page.setDefaultNavigationTimeout(this.navigationTimeoutMs);
-      try {
-        return await task(page);
-      } catch (error) {
-        throw new BrowserOperationError(operation, await this.screenshot(platform, page), error);
-      } finally {
-        await page.close().catch(() => {});
-      }
-    });
+    return this.withContext(platform, (context) => this.runTask(platform, context, operation, task));
+  }
+
+  /** Like `withPage`, but in a throwaway browser without the profile: what a stranger sees. */
+  async withAnonymousPage<T>(
+    platform: Platform,
+    operation: string,
+    task: (page: Page) => Promise<T>,
+  ): Promise<T> {
+    if (!this.options.scriptable.includes(platform)) throw new NotScriptableError(platform);
+    let browser: Browser;
+    try {
+      browser = await chromium.launch({
+        channel: this.options.channel ?? "chromium",
+        chromiumSandbox: this.options.sandbox ?? true,
+        headless: true,
+      });
+    } catch (error) {
+      throw new BrowserOperationError("Starting the browser", null, error);
+    }
+    try {
+      return await this.runTask(platform, await browser.newContext(), operation, task);
+    } finally {
+      await browser.close();
+    }
+  }
+
+  private async runTask<T>(
+    platform: Platform,
+    context: BrowserContext,
+    operation: string,
+    task: (page: Page) => Promise<T>,
+  ): Promise<T> {
+    const page = await context.newPage();
+    page.setDefaultNavigationTimeout(this.navigationTimeoutMs);
+    try {
+      return await task(page);
+    } catch (error) {
+      throw new BrowserOperationError(operation, await this.screenshot(platform, page), error);
+    } finally {
+      await page.close().catch(() => {});
+    }
   }
 
   /** Lists the cookies the profile would send to `url`. Makes no request to the site. */

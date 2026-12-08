@@ -51,6 +51,40 @@ const migrations: string[] = [
     open_browsers TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE credentials (
+    platform      TEXT PRIMARY KEY,
+    account_name  TEXT NOT NULL,
+    sealed        BLOB NOT NULL,
+    paused_reason TEXT
+  );
+
+  CREATE TABLE credential_key (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    public_key TEXT NOT NULL
+  );
+
+  CREATE TABLE posts (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform     TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    body         TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'draft',
+    scheduled_at INTEGER,
+    url          TEXT,
+    error        TEXT
+  );
+
+  CREATE TABLE publication_attempts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id    INTEGER NOT NULL,
+    at         INTEGER NOT NULL,
+    kind       TEXT NOT NULL,
+    url        TEXT,
+    reason     TEXT,
+    screenshot TEXT
+  );
+  `,
 ];
 
 export function openDatabase(file: string): Db {

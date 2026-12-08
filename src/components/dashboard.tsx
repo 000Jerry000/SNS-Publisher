@@ -3,32 +3,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { fetchStatus, request, type Send } from "@/lib/api";
 import type { CommandType, Platform, StatusView } from "@/shared/types";
+import { PostEditor } from "./post-editor";
+import { PostList } from "./post-list";
 import { SessionCard } from "./session-card";
 
 const REFRESH_MS = 2_000;
 
-async function fetchStatus(): Promise<StatusView> {
-  const response = await fetch("/api/status", { cache: "no-store" });
-  if (!response.ok) throw new Error(`Status request failed (${response.status})`);
-  return response.json();
-}
-
-async function post(url: string, body: unknown = {}): Promise<void> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const { error } = await response.json().catch(() => ({ error: null }));
-    throw new Error(error ?? `Request failed (${response.status})`);
-  }
-}
-
 export function Dashboard() {
   const [status, setStatus] = useState<StatusView | null>(null);
   const [unreachable, setUnreachable] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const refresh = useCallback(
@@ -49,16 +35,20 @@ export function Dashboard() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const act = async (url: string, body?: unknown) => {
+  const send: Send = async (method, url, body) => {
     setActionError(null);
     try {
-      await post(url, body);
+      await request(method, url, body);
+      return true;
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      await refresh();
     }
-    await refresh();
   };
-  const run = (platform: Platform, type: CommandType) => act("/api/commands", { platform, type });
+  const run = (platform: Platform, type: CommandType) =>
+    send("POST", "/api/commands", { platform, type });
 
   if (!status) {
     return (
@@ -67,6 +57,8 @@ export function Dashboard() {
       </p>
     );
   }
+
+  const editing = status.posts.find((post) => post.id === editingId) ?? null;
 
   return (
     <>
@@ -84,7 +76,7 @@ export function Dashboard() {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => act(`/api/notifications/${notification.id}/dismiss`)}
+            onClick={() => send("POST", `/api/notifications/${notification.id}/dismiss`)}
           >
             Dismiss
           </Button>
@@ -98,9 +90,18 @@ export function Dashboard() {
             session={session}
             disabled={!status.workerOnline || session.activeCommand !== null}
             onCommand={(type) => run(session.platform, type)}
+            send={send}
           />
         ))}
       </div>
+
+      <PostEditor
+        key={editing?.id ?? "new"}
+        post={editing}
+        send={send}
+        onDone={() => setEditingId(null)}
+      />
+      <PostList posts={status.posts} send={send} onEdit={setEditingId} />
 
       <Card>
         <CardHeader>

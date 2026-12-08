@@ -1,7 +1,9 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Send } from "@/lib/api";
 import type { CommandType, SessionStatus, SessionView } from "@/shared/types";
+import { CredentialsForm } from "./credentials-form";
 
 const STATUS: Record<
   SessionStatus,
@@ -15,6 +17,7 @@ const STATUS: Record<
 
 const PROGRESS: Record<CommandType, string> = {
   "login.start": "Opening the login page…",
+  "login.auto": "Logging in in the background…",
   "session.check": "Checking the session…",
   "browser.open": "Opening the browser…",
   "browser.close": "Closing the browser…",
@@ -24,10 +27,12 @@ export function SessionCard({
   session,
   disabled,
   onCommand,
+  send,
 }: {
   session: SessionView;
   disabled: boolean;
   onCommand: (type: CommandType) => void;
+  send: Send;
 }) {
   const status = STATUS[session.status];
   const loggedIn = session.status === "logged_in";
@@ -43,10 +48,18 @@ export function SessionCard({
           <p>
             {session.lastCheckedAt
               ? `Last checked ${new Date(session.lastCheckedAt).toLocaleString()}`
-              : "Log in by hand in the window that opens, then check the session."}
+              : session.supportsAutoLogin
+                ? "Save your login below. The app then logs in by itself."
+                : "Log in by hand in the window that opens, then check the session."}
           </p>
           {session.lastError && (
             <p className="text-destructive">The last check could not decide: {session.lastError}</p>
+          )}
+          {session.autoLoginPaused && (
+            <p className="text-destructive">Automatic login is paused: {session.autoLoginPaused}</p>
+          )}
+          {!session.supportsAutoLogin && (
+            <p>{session.label} blocks automated background browsers, so you log in and post by hand.</p>
           )}
           {session.activeCommand ? (
             <p>{PROGRESS[session.activeCommand]}</p>
@@ -54,14 +67,27 @@ export function SessionCard({
             session.browserOpen && <p>The browser window is open.</p>
           )}
         </div>
+        {session.supportsAutoLogin && (
+          <CredentialsForm
+            key={session.accountName}
+            platform={session.platform}
+            accountName={session.accountName}
+            send={send}
+          />
+        )}
         <div className="flex flex-wrap gap-2">
+          {session.accountName && !loggedIn && (
+            <Button size="sm" disabled={disabled} onClick={() => onCommand("login.auto")}>
+              Log in now
+            </Button>
+          )}
           <Button
             size="sm"
-            variant={loggedIn ? "outline" : "default"}
+            variant={loggedIn || session.supportsAutoLogin ? "outline" : "default"}
             disabled={disabled}
             onClick={() => onCommand("login.start")}
           >
-            Open login page
+            {session.supportsAutoLogin ? "Log in by hand" : "Open login page"}
           </Button>
           <Button size="sm" variant="outline" disabled={disabled} onClick={() => onCommand("session.check")}>
             Check session

@@ -1,12 +1,13 @@
 # SNS Publisher
 
-A personal publishing desk for NOTE and X that works through real browser windows. It uses no social media APIs.
+A personal publishing desk that works through real browser pages. It uses no social media APIs.
 
-**Status:** browser and session management work. Writing, scheduling and publishing posts are not built yet.
+- **NOTE:** logs in, writes, publishes and confirms articles by itself, in a background browser.
+- **X:** opens a window in which you log in and post by hand. X refuses automated background browsers.
 
 ## Setup
 
-Requires Node.js 22 or later and a desktop session, because you log in through a visible browser window.
+Requires Node.js 22 or later. A desktop session is needed only for the windows you use by hand.
 
 ```bash
 npm install
@@ -14,13 +15,23 @@ npm run browser:install   # downloads Playwright's Chromium
 npm run dev               # web app and worker together
 ```
 
-Open http://127.0.0.1:3000, then for each platform:
+Open http://127.0.0.1:3000.
 
-1. Choose **Open login page** and log in by hand in the window that opens.
-2. Choose **Check session**. The badge should change to "Logged in".
-3. Choose **Close browser**. The login is kept in the profile.
+## Publishing to NOTE
 
-When a session expires, the dashboard asks you to log in again.
+1. In the NOTE card, enter your login, your password and your NOTE ID, then choose **Save and log in**.
+2. Write an article and choose **Save draft**.
+3. Choose **Publish now**, or pick a time and choose **Schedule**. The app must be running at that time. An article more than an hour late is not published.
+
+| Status | Meaning |
+| --- | --- |
+| Published | The app opened the public page, logged out, and found the article. |
+| Failed | The article did not go out. An unfinished draft may be left on NOTE. |
+| Not confirmed | The article may be public. Look on NOTE, then choose **Check again** or **It is not public**. |
+
+Articles are plain text. Images, headings, tags and paid articles are not supported. A line that is only a link may stop publishing, because NOTE can turn it into a preview.
+
+If NOTE asks for a CAPTCHA or a verification code, automatic login stops. Choose **Log in by hand** once; the app then continues with that session. After a refused login it does not try again until you ask it to, so that your account is not locked.
 
 ## Commands
 
@@ -45,8 +56,9 @@ Set these as environment variables when you start the app.
 ## Your data
 
 - `browser-profiles/` holds your login sessions. **Treat it like a password**: anyone who can read it can act as you. Do not copy, sync or commit it.
-- `data/` holds the database and failure screenshots.
+- `data/` holds the database, with your encrypted NOTE login, and failure screenshots.
+- `~/.config/sns-publisher/credential-key.pem` is the key to that login. Anyone with both this file and `data/` can read your password.
 
-Both are ignored by git. To forget a login, stop the app and delete that platform's folder in `browser-profiles/`.
+The first two are ignored by git. To forget a login, stop the app and delete that platform's folder in `browser-profiles/`.
 
 See [docs/architecture.md](docs/architecture.md) for how it works.

@@ -1,4 +1,4 @@
-import { getRepositories } from "@/server/context";
+import { getContext } from "@/server/context";
 import { rejectForeignRequest } from "@/server/request-guard";
 
 export async function POST(
@@ -12,6 +12,6 @@ export async function POST(
   if (!Number.isSafeInteger(id)) {
     return Response.json({ error: "Unknown notification" }, { status: 400 });
   }
-  getRepositories().notifications.dismiss(id);
+  getContext().repositories.notifications.dismiss(id);
   return new Response(null, { status: 204 });
 }

@@ -1,7 +1,12 @@
 import { BrowserManager, ProcessLock } from "@/modules/browser-manager";
+import { NoteBrowserPublisher } from "@/modules/note-browser-publisher";
+import { PostManager } from "@/modules/post-manager";
+import { PublicationHistory } from "@/modules/publication-history";
+import { Scheduler } from "@/modules/scheduler";
 import { SessionManager } from "@/modules/session-manager";
 import { platforms } from "@/platforms";
 import { config } from "@/server/config";
+import { CredentialReader } from "@/server/credentials";
 import { openDatabase } from "@/server/db/database";
 import { createRepositories } from "@/server/db/repositories";
 import { PLATFORMS } from "@/shared/types";
@@ -17,6 +22,8 @@ async function main(): Promise<void> {
 
   const db = openDatabase(config.databasePath);
   const repositories = createRepositories(db);
+  const credentials = new CredentialReader(repositories.credentials, config.credentialKeyPath);
+  const posts = new PostManager(db);
   const browser = new BrowserManager({
     profilesDir: config.profilesDir,
     screenshotsDir: config.screenshotsDir,
@@ -29,12 +36,24 @@ async function main(): Promise<void> {
     platforms,
     store: repositories.sessions,
     notifier: repositories.notifications,
+    credentials: {
+      read: (platform) => credentials.read(platform),
+      isPaused: (platform) => Boolean(repositories.credentials.info(platform)?.pausedReason),
+      setPaused: (platform, reason) => repositories.credentials.setPaused(platform, reason),
+    },
     log: (entry) => repositories.logs.add(entry),
   });
   const worker = new Worker({
     repositories,
     browser,
     sessions,
+    posts,
+    scheduler: new Scheduler(db),
+    history: new PublicationHistory(db),
+    notePublisher: new NoteBrowserPublisher({
+      browser,
+      onBeforeSubmit: (postId, url) => posts.setUrl(postId, url),
+    }),
     sessionCheckIntervalMs: config.sessionCheckIntervalMs,
   });
 

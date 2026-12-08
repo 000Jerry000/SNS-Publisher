@@ -15,7 +15,15 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
-              group: ["playwright", "playwright/*", "playwright-core", "@/modules/*", "@/worker/*"],
+              group: [
+                "playwright",
+                "playwright/*",
+                "playwright-core",
+                "@/modules/browser-manager",
+                "@/modules/session-manager",
+                "@/modules/*-publisher",
+                "@/worker/*",
+              ],
               message: "Only the worker process may use browsers. Queue a command instead.",
             },
           ],

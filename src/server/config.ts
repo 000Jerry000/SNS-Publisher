@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 const root = process.cwd();
@@ -17,6 +18,8 @@ export const config = {
   workerLockPath: path.join(root, "data", "worker.lock"),
   screenshotsDir: path.join(root, "data", "screenshots"),
   profilesDir: path.join(root, "browser-profiles"),
+  /** Outside the project, so a copy of the project folder cannot reveal saved passwords. */
+  credentialKeyPath: path.join(os.homedir(), ".config", "sns-publisher", "credential-key.pem"),
   /** "chromium" is Playwright's own build; "chrome" uses the installed Google Chrome. */
   browserChannel: process.env.BROWSER_CHANNEL || "chromium",
   browserSandbox: process.env.BROWSER_SANDBOX !== "false",

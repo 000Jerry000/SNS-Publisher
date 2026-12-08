@@ -9,18 +9,30 @@ export async function startFakeSite() {
   const validTokens = new Set<string>();
   const requests: string[] = [];
   let mode: "normal" | "down" | "challenge" = "normal";
+  /** What happens when the last publishing button is clicked. */
+  let publishing: "works" | "lost" | "no-button" = "works";
+  const published = new Map<string, string>();
 
   const server = http.createServer((request, response) => {
     const url = new URL(request.url!, "http://localhost");
     requests.push(url.pathname);
     const token = /auth=(\w+)/.exec(request.headers.cookie ?? "")?.[1];
     const html = (body: string, headers = {}) =>
-      response.writeHead(200, { "content-type": "text/html", ...headers }).end(body);
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8", ...headers }).end(body);
 
     if (mode === "down") return void response.writeHead(503).end("Down for maintenance");
     switch (url.pathname) {
       case "/login":
-        return void html("<h1>Log in</h1>", { "set-cookie": "anonymous=1; Max-Age=3600" });
+        return void html(`<h1>Log in</h1><form>
+          <input name="login"><input name="password" type="password"><button type="submit" disabled>ログイン</button>
+          </form><script>
+          const form = document.querySelector("form");
+          form.oninput = () => form.querySelector("button").disabled = !(form.login.value && form.password.value);
+          form.onsubmit = async (event) => {
+            event.preventDefault();
+            if (form.login.value === "me@example.com" && form.password.value === "correct") location.href = "/do-login";
+            else fetch("/rejected-login");
+          };</script>`, { "set-cookie": "anonymous=1; Max-Age=3600" });
       case "/do-login": {
         const fresh = `t${Date.now()}`;
         validTokens.add(fresh);
@@ -39,6 +51,24 @@ export async function startFakeSite() {
             else location.href = "/login?redirect=settings";
           }, 300);
         </script>`);
+      case "/notes/new":
+        return void html(`<textarea placeholder="記事タイトル"></textarea>
+          <div class="ProseMirror" contenteditable="true"></div>
+          <button id="next">公開に進む</button><script>
+          history.replaceState(null, "", "/notes/n123abc/edit/");
+          document.getElementById("next").onclick = () => {
+            const title = document.querySelector("textarea").value;
+            if (${JSON.stringify(publishing)} === "no-button") return;
+            document.body.innerHTML = "<button>投稿する</button>";
+            document.querySelector("button").onclick = () => fetch("/publish?title=" + encodeURIComponent(title));
+          };</script>`);
+      case "/publish":
+        if (publishing === "works") published.set("/my_name/n/n123abc", url.searchParams.get("title")!);
+        return void response.end();
+      case "/my_name/n/n123abc": {
+        const title = published.get(url.pathname);
+        return void (title ? html(`<h1>${title}</h1>`) : response.writeHead(404).end("Not found"));
+      }
       default:
         return void html("<h1>Hello</h1>");
     }
@@ -50,6 +80,7 @@ export async function startFakeSite() {
     origin,
     requests,
     setMode: (next: typeof mode) => (mode = next),
+    setPublishing: (next: typeof publishing) => (publishing = next),
     expireSessions: () => validTokens.clear(),
     stop: () =>
       new Promise<void>((resolve) => {

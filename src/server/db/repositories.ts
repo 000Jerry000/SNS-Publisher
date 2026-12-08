@@ -1,4 +1,5 @@
 import type { CommandStatus, CommandType, LogLevel, Platform, SessionStatus } from "@/shared/types";
+import { CredentialRepository } from "../credentials";
 import type { Db } from "./database";
 
 export interface SessionRecord {
@@ -215,6 +216,7 @@ export function createRepositories(db: Db) {
     logs: new LogRepository(db),
     notifications: new NotificationRepository(db),
     worker: new WorkerStateRepository(db),
+    credentials: new CredentialRepository(db),
   };
 }
 

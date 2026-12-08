@@ -3,6 +3,7 @@ import { BrowserOperationError, ProfileInUseError, type CookieInfo } from "@/mod
 import type { PlatformDefinitions } from "@/platforms";
 import type { LogLevel, Platform, SessionStatus } from "@/shared/types";
 import { detectByCookie, detectByPage, type Detection } from "./detectors";
+import { submitLogin } from "./login";
 
 export interface SessionState {
   platform: Platform;
@@ -27,6 +28,11 @@ export interface SessionManagerDeps {
     add(platform: Platform, message: string): void;
     dismissAll(platform: Platform): void;
   };
+  credentials: {
+    read(platform: Platform): { login: string; password: string } | null;
+    isPaused(platform: Platform): boolean;
+    setPaused(platform: Platform, reason: string | null): void;
+  };
   log(entry: {
     level: LogLevel;
     platform: Platform;
@@ -36,13 +42,14 @@ export interface SessionManagerDeps {
   now?: () => number;
   /** Overrides for the page probe's timing. */
   probeTiming?: { settleMs?: number; timeoutMs?: number };
+  loginTimeoutMs?: number;
 }
 
 /**
  * Knows whether each platform is logged in, and asks the user to act when it is not.
  *
- * Logging in is always done by the user, in the window `startLogin` opens. This class
- * never fills in a form, and never reads a password or a cookie value.
+ * `ensureLoggedIn` logs in with the saved credentials where the platform allows it.
+ * Otherwise the user logs in by hand, in the window `startLogin` opens.
  */
 export class SessionManager {
   private readonly now: () => number;
@@ -61,6 +68,53 @@ export class SessionManager {
     const { label, homeUrl } = this.deps.platforms[platform];
     await this.deps.browser.open(platform, homeUrl);
     this.deps.log({ level: "info", platform, message: `Opened ${label}` });
+  }
+
+  /**
+   * Checks the session and, if it is gone, logs in with the saved credentials. One failed
+   * login pauses automatic login, because repeated attempts can lock the account. `force`
+   * tries again anyway; use it only when the user asked.
+   */
+  async ensureLoggedIn(platform: Platform, { force = false } = {}): Promise<SessionState> {
+    const { label, loginForm, loginUrl } = this.deps.platforms[platform];
+    const { browser, credentials } = this.deps;
+    const state = await this.check(platform);
+    // Without a clear "logged out", logging in would be a guess.
+    if (state.lastError !== null || !loginForm) return state;
+    if (state.status === "logged_in") {
+      credentials.setPaused(platform, null);
+      return state;
+    }
+    if (credentials.isPaused(platform) && !force) return state;
+    const saved = credentials.read(platform);
+    if (!saved) return state;
+
+    try {
+      await browser.withPage(platform, `Logging in to ${label}`, (page) =>
+        submitLogin(page, loginUrl, loginForm, saved, this.deps.loginTimeoutMs),
+      );
+    } catch (error) {
+      if (!(error instanceof BrowserOperationError || error instanceof ProfileInUseError)) throw error;
+      const screenshot = error instanceof BrowserOperationError ? error.screenshot : null;
+      this.pauseAutoLogin(platform, error.message, screenshot);
+      return state;
+    }
+
+    const after = await this.check(platform);
+    if (after.status === "logged_in") credentials.setPaused(platform, null);
+    else this.pauseAutoLogin(platform, `${label} wants another step, such as a verification code`, null);
+    return after;
+  }
+
+  private pauseAutoLogin(platform: Platform, reason: string, screenshot: string | null): void {
+    const { label } = this.deps.platforms[platform];
+    this.deps.credentials.setPaused(platform, reason);
+    this.deps.notifier.dismissAll(platform);
+    this.deps.notifier.add(
+      platform,
+      `Automatic login to ${label} stopped. Check the saved login, or log in by hand once.`,
+    );
+    this.deps.log({ level: "error", platform, message: reason, screenshot });
   }
 
   /**
