@@ -46,3 +46,7 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# SNS Publisher: login sessions, database and screenshots. Never commit these.
+/browser-profiles/
+/data/
